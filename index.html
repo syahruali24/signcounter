@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SignCounter — ASL service counter powered by Sign-Speak IRIS 5</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🤟</text></svg>">
+  <script type="module" crossorigin src="./assets/index-BXzCzUmJ.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-WIfOyaRa.css">
+</head>
+<body>
+<header>
+  <div class="logo">🤟 SignCounter</div>
+  <p class="tag">A service counter that understands sign language.<br>
+  Deaf customers sign to the camera; staff read — and hear — plain English. Powered by Sign-Speak IRIS 5.</p>
+  <div class="modebar">
+    <span id="modeBadge" class="badge demo">DEMO MODE — simulated transcript</span>
+    <button id="settingsBtn" class="ghost">⚙ API settings</button>
+  </div>
+</header>
+
+<main>
+  <section class="card" id="signCard">
+    <h2>1 · Sign to the counter</h2>
+    <video id="cam" autoplay muted playsinline hidden></video>
+    <div id="camPlaceholder" class="placeholder">
+      <p>📷 Camera is off.</p>
+      <p class="small">Start the camera and sign one or two sentences, or upload an ASL clip instead.</p>
+    </div>
+    <div class="row">
+      <button id="camBtn">Start camera</button>
+      <button id="recBtn" disabled>● Record signing</button>
+      <label class="filebtn">Upload ASL clip<input id="fileInput" type="file" accept="video/*" hidden></label>
+    </div>
+    <p id="recStatus" class="small" role="status"></p>
+    <video id="clipPreview" controls playsinline hidden></video>
+    <div class="row">
+      <button id="translateBtn" class="primary" disabled>Translate with IRIS 5 →</button>
+      <select id="modelSel" aria-label="IRIS 5 model">
+        <option value="iris.5.glimpse">IRIS 5 Glimpse (fastest)</option>
+        <option value="iris.5.glance" selected>IRIS 5 Glance (balanced)</option>
+        <option value="iris.5.view">IRIS 5 View (accurate)</option>
+        <option value="iris.5.gaze">IRIS 5 Gaze (max depth)</option>
+      </select>
+    </div>
+  </section>
+
+  <section class="card" id="resultCard">
+    <h2>2 · What the customer said</h2>
+    <div id="transcript" class="transcript" aria-live="polite">Nothing yet — sign or upload a clip, then translate.</div>
+    <div id="regions" class="regions"></div>
+    <div class="row">
+      <button id="speakBtn" disabled>🔊 Speak it aloud</button>
+      <button id="copyBtn" disabled>Copy text</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>3 · Staff replies — tap to show big</h2>
+    <div class="phrases" id="phrases"></div>
+    <div class="row">
+      <input id="replyInput" type="text" placeholder="Type a reply for the customer…" maxlength="120">
+      <button id="showReplyBtn">Show big</button>
+    </div>
+    <div id="bigReply" class="bigreply" hidden></div>
+  </section>
+
+  <section class="card history">
+    <h2>Conversation</h2>
+    <ol id="historyList"><li class="small">No turns yet.</li></ol>
+  </section>
+</main>
+
+<dialog id="settingsDlg">
+  <h3>Sign-Speak API settings</h3>
+  <p class="small">Paste a <strong>public</strong> Sign-Speak API key to enable live IRIS 5 translation.
+  The key stays in this browser (localStorage) and is sent only to api.sign-speak.com.
+  Leave empty to use demo mode with a simulated transcript.</p>
+  <label>Public API key<input id="apiKeyInput" type="password" autocomplete="off" placeholder="public key from client.sign-speak.com"></label>
+  <label>Proxy URL (optional, keeps key server-side)<input id="proxyInput" type="url" placeholder="https://your-worker.example/recognize"></label>
+  <div class="row">
+    <button id="saveSettings" class="primary">Save</button>
+    <button id="clearSettings" class="ghost">Clear</button>
+    <button id="closeSettings" class="ghost">Close</button>
+  </div>
+</dialog>
+
+<footer>
+  <p>Built for the IRIS 5 Hackathon · Sign-Speak API <code>POST /recognize-sign</code> · Video never leaves the device except to Sign-Speak for recognition.</p>
+</footer>
+</body>
+</html>
