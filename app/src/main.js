@@ -1,9 +1,11 @@
 // SignCounter — ASL service counter using the Sign-Speak IRIS 5 API.
-// Live path: POST https://api.sign-speak.com/recognize-sign
-//   headers: X-api-key: <public key>, Content-Type: application/json
-//   body: { payload: <base64 video>, request_class: "BLOCKING",
-//           single_recognition_mode: true, model: "iris.5.glance" }
-// Or POST the same body to a proxy URL that injects the key server-side.
+// Live path (v1, per Sign-Speak support 17 Dec 2026):
+//   POST https://api.sign-speak.com/v1/sign/translations
+//   headers: X-API-Key: <publishable key>, Content-Type: application/json
+//   body: { model: "iris.5.glance", input: { data: <base64>, mime_type },
+//           hint } -> 202 queued; poll GET .../v1/sign/translations/{id}
+// Or POST the same body to a proxy URL that injects the key server-side
+// (proxy must also forward GET polling for the job id).
 // No key/proxy -> clearly-labelled demo mode with a simulated transcript.
 
 const $ = (id) => document.getElementById(id);
@@ -119,24 +121,18 @@ function blobToBase64(blob) {
 }
 
 function extractRegions(data) {
-  // Documented shape: { prediction: [[ {prediction|text, timestamp_start_sec,
-  // timestamp_end_sec, confidence}, ... ]] } — be tolerant of variants.
-  const out = [];
-  const walk = (v) => {
-    if (Array.isArray(v)) return v.forEach(walk);
-    if (v && typeof v === 'object') {
-      const text = v.prediction ?? v.text ?? v.transcript;
-      if (typeof text === 'string' && text.trim()) {
-        out.push({
-          text: text.trim(),
-          start: v.timestamp_start_sec, end: v.timestamp_end_sec,
-          confidence: typeof v.confidence === 'number' ? Math.exp(v.confidence) : null,
-        });
-      } else Object.values(v).forEach(walk);
-    }
-  };
-  walk(data?.prediction ?? data);
-  return out;
+  // v1 shape: { text, confidence (0-1), segments: [{start,end,text}] }
+  if (Array.isArray(data?.segments) && data.segments.length) {
+    return data.segments.map((seg) => ({
+      text: seg.text, start: seg.start, end: seg.end,
+      confidence: typeof data.confidence === 'number' ? data.confidence : null,
+    }));
+  }
+  if (typeof data?.text === 'string' && data.text.trim()) {
+    return [{ text: data.text.trim(), start: null, end: null,
+      confidence: typeof data.confidence === 'number' ? data.confidence : null }];
+  }
+  return [];
 }
 
 const DEMO_LINES = [
@@ -154,20 +150,34 @@ async function translate() {
   try {
     let regions;
     if (settings.key || settings.proxy) {
-      const payload = await blobToBase64(clipBlob);
-      const url = settings.proxy || 'https://api.sign-speak.com/recognize-sign';
+      const data = await blobToBase64(clipBlob);
+      const base = settings.proxy || 'https://api.sign-speak.com/v1/sign/translations';
       const headers = { 'Content-Type': 'application/json' };
-      if (!settings.proxy) headers['X-api-key'] = settings.key;
-      const res = await fetch(url, {
+      if (!settings.proxy) headers['X-API-Key'] = settings.key;
+      const mime = (clipBlob.type || 'video/mp4').split(';')[0];
+      const res = await fetch(base, {
         method: 'POST', headers,
         body: JSON.stringify({
-          payload, request_class: 'BLOCKING',
-          single_recognition_mode: true, model: els.model.value,
+          model: els.model.value,
+          input: { data, mime_type: mime },
           hint: 'Service counter conversation. The customer is signing a short request.',
         }),
       });
       if (!res.ok) throw new Error('Sign-Speak API HTTP ' + res.status + ': ' + (await res.text()).slice(0, 200));
-      regions = extractRegions(await res.json());
+      let job = await res.json();
+      // v1 is async: 202 queued -> poll until terminal status.
+      for (let i = 0; job.status !== 'completed' && i < 60; i++) {
+        if (job.status === 'failed' || job.status === 'canceled') {
+          throw new Error('Sign-Speak job ' + job.status + (job.error?.message ? ': ' + job.error.message : ''));
+        }
+        els.transcript.textContent = 'Translating with IRIS 5… (' + (job.status || 'queued') + ')';
+        await new Promise((r) => setTimeout(r, 2000));
+        const poll = await fetch(base.replace(/\/$/, '') + '/' + encodeURIComponent(job.id), { headers });
+        if (!poll.ok) throw new Error('Sign-Speak poll HTTP ' + poll.status + ': ' + (await poll.text()).slice(0, 200));
+        job = await poll.json();
+      }
+      if (job.status !== 'completed') throw new Error('Sign-Speak job timed out while ' + (job.status || 'queued') + '. Try again.');
+      regions = extractRegions(job);
       if (!regions.length) throw new Error('API returned no prediction. Try a clearer, landscape clip at natural signing speed.');
     } else {
       await new Promise((r) => setTimeout(r, 900));
